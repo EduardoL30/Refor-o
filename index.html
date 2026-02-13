@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema Aprender - Gestão de Alunos</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        :root { --primary-blue: #00008A; --bg: #f0f2f5; --accent: #1591EA; }
+        * { box-sizing: border-box; }
+        
+        body { font-family: 'Segoe UI', sans-serif; background: #1591EA; margin: 0; padding: 10px; display: flex; flex-direction: column; align-items: center; }
+
+        .admin-panel { width: 100%; max-width: 210mm; background: white; padding: 12px; margin-bottom: 10px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .control-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+        .admin-input, select { padding: 12px; border: 1px solid #ccc; border-radius: 6px; flex: 1; min-width: 150px; font-size: 12px; }
+        
+        .btn { border: none; padding: 12px; border-radius: 6px; cursor: pointer; font-weight: bold; flex-grow: 1; transition: 0.3s; }
+        .btn-pdf { background: #27ae60; color: white; width: 100%; font-size: 12px; margin-top: 10px; }
+        .btn-add { background: var(--primary-blue); color: white; }
+        .btn-delete { background: #e74c3c; color: white; }
+        .btn:hover { opacity: 0.8; }
+
+        .page-container { 
+            background: white; 
+            width: 210mm; 
+            min-height: 297mm; 
+            padding: 12mm; 
+            display: flex; 
+            flex-direction: column; 
+            position: relative;
+            box-shadow: 0 0 15px rgba(0,0,0,0.2);
+        }
+
+        header { text-align: center; border-bottom: 3px solid var(--primary-blue); margin-bottom: 10px; }
+        #logo-preview { max-height: 60px; margin-bottom: 5px; display: none; margin: 0 auto; }
+        .school-name { font-size: 22px; font-weight: 900; color: #333; text-transform: uppercase; margin: 0; }
+        
+        .form-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+        .field-box { border: 1px solid #eee; padding: 4px 8px; border-radius: 4px; background: #fafafa; grid-column: span 6; }
+        .col-2 { grid-column: span 2; }
+        .col-3 { grid-column: span 3; }
+        
+        label { display: block; font-size: 9px; font-weight: bold; color: var(--accent); text-transform: uppercase; }
+        input, textarea { width: 100%; border: none; background: transparent; font-size: 12px; outline: none; font-family: inherit; color: #222; }
+        textarea { resize: none; overflow: hidden; min-height: 40px; }
+
+        h3 { background: var(--primary-blue); color: white; padding: 4px 10px; font-size: 11px; text-transform: uppercase; margin: 8px 0 4px 0; border-radius: 3px; grid-column: span 6; }
+
+        .footer { margin-top: auto; padding-top: 10px; text-align: center; font-size: 11px; color: var(--accent); border-top: 1px solid #eee; }
+        .date-field { width: 140px; border-bottom: 1px dotted #666 !important; text-align: center; display: inline-block; }
+
+        @media (max-width: 600px) {
+            .page-container { width: 95vw; height: auto; padding: 15px; }
+            .form-grid { display: block; }
+            .field-box { margin-bottom: 8px; }
+        }
+
+        .pdf-strict { width: 210mm !important; height: 297mm !important; display: flex !important; }
+    </style>
+</head>
+<body>
+
+    <div class="admin-panel">
+        <div class="control-row">
+            <input type="text" id="new-student-name" class="admin-input" placeholder="Nome do Novo Aluno">
+            <button class="btn btn-add" onclick="addStudent()">+ CADASTRAR</button>
+        </div>
+        <div class="control-row">
+            <select id="student-selector" onchange="loadStudentData()">
+                <option value="">-- SELECIONAR ALUNO CADASTRADO --</option>
+            </select>
+            <button class="btn btn-delete" onclick="deleteStudent()">APAGAR ALUNO</button>
+        </div>
+        <div class="control-row">
+            <div style="flex: 2;">
+                <label style="font-size: 10px; color: #666;">LOGOMARCA:</label>
+                <input type="file" accept="image/*" onchange="uploadLogo(event)" style="font-size: 11px;">
+            </div>
+            <button class="btn btn-pdf" onclick="saveAsPDF()">📥 GERAR PDF DO RELATÓRIO</button>
+        </div>
+        <p style="font-size: 10px; color: #5f5e5e; margin: 5px 0 0 0;">* As alterações são salvas automaticamente para o aluno selecionado.</p>
+    </div>
+
+    <div class="page-container" id="report">
+        <header>
+            <img id="logo-preview" src="">
+            <h1 class="school-name">Escola de Reforço Aprender</h1>
+            <p style="font-style: italic; color: #666; font-size: 12px; margin: 2px 0;">RELATÓRIO SEMANAL</p>
+        </header>
+
+        <div class="form-grid">
+            <div class="field-box col-6"><label>ALUNO(A):</label><input type="text" id="f_nome" class="auto-save" readonly></div>
+            <div class="field-box col-2"><label>IDADE:</label><input type="text" id="f_idade" class="auto-save"></div>
+            <div class="field-box col-2"><label>ANO ESCOLAR:</label><input type="text" id="f_ano" class="auto-save"></div>
+            <div class="field-box col-2"><label>ANO LETIVO:</label><input type="text" id="f_letivo" class="auto-save" value="2026"></div>
+            <div class="field-box col-6"><label>DIFICULDADES:</label><input type="text" id="f_dif" class="auto-save"></div>
+            <div class="field-box col-3"><label>MATRÍCULA:</label><input type="text" id="f_tempo" class="auto-save"></div>
+            <div class="field-box col-3"><label>PACOTE:</label><input type="text" id="f_pacote" class="auto-save"></div>
+
+            <h3>Atividades da Semana</h3>
+            <div class="field-box col-3"><label>SEGUNDA:</label><textarea id="f_seg" class="auto-save" oninput="autoExpand(this)"></textarea></div>
+            <div class="field-box col-3"><label>TERÇA:</label><textarea id="f_ter" class="auto-save" oninput="autoExpand(this)"></textarea></div>
+            <div class="field-box col-3"><label>QUARTA:</label><textarea id="f_qua" class="auto-save" oninput="autoExpand(this)"></textarea></div>
+            <div class="field-box col-3"><label>QUINTA:</label><textarea id="f_qui" class="auto-save" oninput="autoExpand(this)"></textarea></div>
+            <div class="field-box col-6"><label>SEXTA:</label><textarea id="f_sex" class="auto-save" oninput="autoExpand(this)"></textarea></div>
+
+            <h3>Observações</h3>
+            <div class="field-box col-6"><label>COMPORTAMENTAL:</label><textarea id="f_obs_c" rows="2" class="auto-save" oninput="autoExpand(this)"></textarea></div>
+            <div class="field-box col-6"><label>PEDAGÓGICA:</label><textarea id="f_obs_p" rows="2" class="auto-save" oninput="autoExpand(this)"></textarea></div>
+        </div>
+
+        <div class="footer">
+            <span>DATA DO RELATÓRIO:</span>
+            <input type="text" id="f_data" class="auto-save date-field" placeholder="___/___/2026">
+        </div>
+    </div>
+
+    <script>
+        function autoExpand(field) {
+            field.style.height = 'inherit';
+            field.style.height = field.scrollHeight + 'px';
+        }
+
+        // Banco de dados: Objeto onde a chave é o nome do aluno
+        let dbAlunos = JSON.parse(localStorage.getItem('db_alunos')) || {};
+
+        function updateStudentSelector() {
+            const selector = document.getElementById('student-selector');
+            selector.innerHTML = '<option value="">-- SELECIONAR ALUNO CADASTRADO --</option>';
+            
+            Object.keys(dbAlunos).sort().forEach(nome => {
+                const opt = document.createElement('option');
+                opt.value = nome;
+                opt.textContent = nome;
+                selector.appendChild(opt);
+            });
+        }
+
+        function addStudent() {
+            const input = document.getElementById('new-student-name');
+            const nome = input.value.trim().toUpperCase();
+            
+            if (nome && !dbAlunos[nome]) {
+                dbAlunos[nome] = { f_nome: nome, f_letivo: "2026" }; // Cria perfil básico
+                saveDB();
+                updateStudentSelector();
+                document.getElementById('student-selector').value = nome;
+                loadStudentData();
+                input.value = '';
+            } else if (dbAlunos[nome]) {
+                alert("Este aluno já está cadastrado!");
+            }
+        }
+
+        function deleteStudent() {
+            const nome = document.getElementById('student-selector').value;
+            if (nome && confirm(`Deseja apagar permanentemente todos os dados de ${nome}?`)) {
+                delete dbAlunos[nome];
+                saveDB();
+                updateStudentSelector();
+                clearForm();
+            }
+        }
+
+        function saveDB() {
+            localStorage.setItem('db_alunos', JSON.stringify(dbAlunos));
+        }
+
+        function loadStudentData() {
+            const nome = document.getElementById('student-selector').value;
+            clearForm();
+            
+            if (nome && dbAlunos[nome]) {
+                const data = dbAlunos[nome];
+                Object.keys(data).forEach(key => {
+                    const field = document.getElementById(key);
+                    if (field) {
+                        field.value = data[key];
+                        if (field.tagName === 'TEXTAREA') autoExpand(field);
+                    }
+                });
+            }
+        }
+
+        function clearForm() {
+            document.querySelectorAll('.auto-save').forEach(el => {
+                el.value = (el.id === 'f_letivo') ? '2026' : '';
+                if (el.tagName === 'TEXTAREA') el.style.height = 'inherit';
+            });
+        }
+
+        // Salva automaticamente ao digitar, mas vinculado ao aluno selecionado
+        document.querySelectorAll('.auto-save').forEach(el => {
+            el.addEventListener('input', e => {
+                const alunoAtual = document.getElementById('student-selector').value;
+                if (!alunoAtual) {
+                    alert("Selecione ou adicione um aluno primeiro!");
+                    e.target.value = "";
+                    return;
+                }
+                
+                dbAlunos[alunoAtual][e.target.id] = e.target.value;
+                saveDB();
+            });
+        });
+
+        function uploadLogo(e) {
+            const reader = new FileReader();
+            reader.onload = function() {
+                const img = document.getElementById('logo-preview');
+                img.src = reader.result;
+                img.style.display = 'block';
+                localStorage.setItem('app_logo', reader.result);
+            }
+            reader.readAsDataURL(e.target.files[0]);
+        }
+
+        window.onload = () => {
+            updateStudentSelector();
+            const logo = localStorage.getItem('app_logo');
+            if (logo) {
+                const img = document.getElementById('logo-preview');
+                img.src = logo;
+                img.style.display = 'block';
+            }
+        };
+
+        async function saveAsPDF() {
+            const nomeAluno = document.getElementById('f_nome').value;
+            if(!nomeAluno) {
+                alert("Selecione um aluno para gerar o PDF.");
+                return;
+            }
+
+            const element = document.getElementById('report');
+            element.classList.add('pdf-strict');
+
+            const opt = {
+                margin: 0,
+                filename: `Relatorio_${nomeAluno}.pdf`,
+                image: { type: 'jpeg', quality: 0.98 },
+                html2canvas: { scale: 2, useCORS: true },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+
+            try {
+                await html2pdf().set(opt).from(element).save();
+            } finally {
+                element.classList.remove('pdf-strict');
+            }
+        }
+    </script>
+</body>
+</html>
